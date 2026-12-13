@@ -1,0 +1,14 @@
+# IBM AML raw CSVs are large and downloaded separately (keep the folder itself)
+data/raw/*
+!data/raw/.gitkeep
+
+# Python caches and local virtual environment
+__pycache__/
+.pytest_cache/
+.venv/
+
+# claude
+CLAUDE.md
+
+# Project Files
+FT04-solution-plan.pdf
