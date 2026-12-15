@@ -49,6 +49,9 @@ SHOP_POPULARITY_SPREAD = 0.5
 # Smallest payment, so rounding never gives zero
 MIN_AMOUNT = 1.0
 
+# Each sender has this many regular payees (usual shops, friends or suppliers) and pays only them
+REGULAR_CONTACTS = 5
+
 
 def pick_channel(rng, amount):
     """Pick a realistic bank channel for an account-to-account payment of this amount."""
@@ -99,13 +102,15 @@ def payment(ts, sender, receiver, amount, channel, device):
 
 
 def pay(rng, senders, pool, amount, start, days, devices, weights=None):
-    """Each listed sender makes one bank payment to a random account from pool."""
-    receivers = rng.choice(len(pool), size=len(senders), p=weights)
+    """Each listed sender makes one bank payment to one of its regular payees from pool."""
+    # dict.fromkeys keeps first-seen order, so the result is the same for the same seed
+    regulars = {s: rng.choice(len(pool), size=REGULAR_CONTACTS, p=weights) for s in dict.fromkeys(senders)}
+    picks = rng.integers(REGULAR_CONTACTS, size=len(senders))
     times = random_times(rng, start, days, len(senders))
     amounts = random_amounts(rng, amount, len(senders))
     return [
-        payment(ts, s, pool[r], amt, pick_channel(rng, amt), devices[s])
-        for s, r, ts, amt in zip(senders, receivers, times, amounts)
+        payment(ts, s, pool[regulars[s][k]], amt, pick_channel(rng, amt), devices[s])
+        for s, k, ts, amt in zip(senders, picks, times, amounts)
     ]
 
 

@@ -158,8 +158,41 @@ def test_labels_point_at_real_payments(planted):
         assert row["account_id"] in (t["from_account"], t["to_account"])
         assert row["case_id"].startswith(row["scenario"]) and row["role"]
         labelled[row["txn_id"]].add(row["account_id"])
-    for txn_id, t in by_id.items():
-        assert labelled[txn_id] == {t["from_account"], t["to_account"]} - {CASH_ACCOUNT}
+    for txn_id, sides in labelled.items():
+        t = by_id[txn_id]
+        assert sides == {t["from_account"], t["to_account"]} - {CASH_ACCOUNT}
+
+
+# ---------- everyday activity of new fraud accounts ----------
+
+def test_new_accounts_have_everyday_activity(cases, planted):
+    """Non-dormant new accounts spend a little before their case (when there are 2+ days of room) and only
+    act again 7+ days after it; everyday payments are small and unlabelled."""
+    accounts, txns, labels = planted
+    opened = {a["account_id"]: a["opened_on"] for a in accounts}
+    labelled = {row["txn_id"] for row in labels}
+    for case_txns, roles in cases.values():
+        begin, end = case_txns[0]["timestamp"], case_txns[-1]["timestamp"]
+        for acc, role in roles.items():
+            if acc not in opened or role == "dormant":
+                continue
+            everyday = [t for t in txns if t["txn_id"] not in labelled and acc in (t["from_account"], t["to_account"])]
+            assert all(t["amount"] <= 3_000 for t in everyday)
+            before = [t for t in everyday if t["timestamp"] < begin]
+            # Before the case only outgoing money, so no small lots sit ahead of the case money in the FIFO queue
+            assert all(t["from_account"] == acc and t["timestamp"].date() < begin.date() for t in before)
+            assert all(t["timestamp"] >= end + timedelta(days=7) for t in everyday if t not in before)
+            room = (begin.date() - max(START.date(), opened[acc])).days
+            if room >= 2:
+                assert before
+
+
+def test_dormant_accounts_stay_silent(cases, planted):
+    """Dormant accounts get no everyday payments: nothing at all before their case."""
+    _, txns, _ = planted
+    for case_txns, roles in scenario_cases(cases, "dormant_wakeup"):
+        acc = with_role(roles, "dormant")[0]
+        assert all(t["timestamp"] >= case_txns[0]["timestamp"] for t in txns if acc in (t["from_account"], t["to_account"]))
 
 
 # ---------- one threshold test per fraud type ----------

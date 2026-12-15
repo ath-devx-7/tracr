@@ -57,6 +57,13 @@ SLOW_GAP_MINUTES = (120, 720)  # wait before the next inflow
 SLOW_HOLD_MINUTES = (120, 480)  # 2-8 hours, never within 60 minutes; keeps average balance under 10%
 SLOW_PASS_SHARE = (0.96, 0.99)  # rule: outflow 90%+ of inflow
 
+# Everyday activity of new fraud accounts (not dormant ones), so they don't look silent until their case
+EVERYDAY_PAYMENTS = (5, 10)  # small unlabelled payments per account
+EVERYDAY_AMOUNT = (100, 3_000)
+EVERYDAY_ATM_SHARE = 0.2  # share of outgoing everyday payments that are ATM withdrawals
+EVERYDAY_IN_SHARE = 0.5  # after the case, share of everyday payments that come in
+EVERYDAY_QUIET_DAYS = 7  # no everyday payments until this many days after the case ends
+
 
 def pick_int(rng, low_high):
     """Random whole number in [low, high], both included."""
@@ -101,7 +108,7 @@ def pick_people(rng, case, individuals, n, role):
 
 
 def pay(out, rng, case, ts, src, dst, amount, channel=None, device=None):
-    """Record one case payment and its labels; src/dst are account dicts or CASH_ACCOUNT. Returns the rounded amount."""
+    """Record one payment and, if case is given, its labels; src/dst are account dicts or CASH_ACCOUNT. Returns the rounded amount."""
     amount = round(float(amount), 2)
     if channel is None:
         channel = pick_channel(rng, amount)
@@ -112,10 +119,34 @@ def pay(out, rng, case, ts, src, dst, amount, channel=None, device=None):
     dst_id = dst if dst == CASH_ACCOUNT else dst["account_id"]
     txn_id = f"FT{len(out['txns']) + 1}"
     out["txns"].append({"txn_id": txn_id, "timestamp": ts, "from_account": src_id, "to_account": dst_id, "amount": amount, "channel": channel, "device_id": device})
+    if case is None:  # everyday payments are not labelled
+        return amount
     for acc in (src_id, dst_id):
         if acc != CASH_ACCOUNT:
             out["labels"].append({"case_id": case["case_id"], "scenario": case["scenario"], "account_id": acc, "role": case["roles"][acc], "txn_id": txn_id})
     return amount
+
+
+def everyday(out, rng, account, case_begin, case_end, start, days):
+    """A few small unlabelled payments: only spending before the case day, spending or receiving 7+ days after it."""
+    first_day = max(0, (account["opened_on"] - start.date()).days)
+    before = list(range(first_day, (case_begin - start).days))
+    after = list(range((case_end - start).days + EVERYDAY_QUIET_DAYS + 1, days))
+    if not before + after:
+        return
+    for k in range(pick_int(rng, EVERYDAY_PAYMENTS)):
+        # The first one always goes before the case when there is room, so the account is never silent till then
+        day = int(rng.choice(before if k == 0 and before else before + after))
+        ts = case_start(rng, start, day, day)
+        other = out["pool"][int(rng.integers(len(out["pool"])))]
+        amount = rng.uniform(*EVERYDAY_AMOUNT)
+        # Before the case only outgoing, so no small inflows sit ahead of the case money in the FIFO queue
+        if day in after and rng.random() < EVERYDAY_IN_SHARE:
+            pay(out, rng, None, ts, other, account, amount)
+        elif rng.random() < EVERYDAY_ATM_SHARE:
+            pay(out, rng, None, ts, account, CASH_ACCOUNT, round(amount, -2), "ATM")
+        else:
+            pay(out, rng, None, ts, account, other, amount)
 
 
 def mule_ring(out, rng, case, individuals, start, days):
@@ -236,11 +267,18 @@ SCENARIOS = [
 
 def build(rng, normal_accounts, start, days, per_type=6):
     """Plant per_type cases of each fraud scenario. Returns (accounts, txns, labels) as lists of dicts."""
-    out = {"accounts": [], "txns": [], "labels": [], "devices": 0}
+    # pool: normal accounts open before the data starts, for everyday payments
+    pool = [a for a in normal_accounts if a["opened_on"] < start.date()]
+    out = {"accounts": [], "txns": [], "labels": [], "devices": 0, "pool": pool}
     # Victims and senders are normal individuals already open before the data starts
     individuals = [a for a in normal_accounts if a["type"] == "individual" and a["opened_on"] < start.date()]
     for scenario, plant in SCENARIOS:
         for k in range(1, per_type + 1):
             case = {"case_id": f"{scenario}_{k:02d}", "scenario": scenario, "roles": {}}
+            n_accounts, n_txns = len(out["accounts"]), len(out["txns"])
             plant(out, rng, case, individuals, start, days)
+            times = [t["timestamp"] for t in out["txns"][n_txns:]]
+            for account in out["accounts"][n_accounts:]:
+                if case["roles"][account["account_id"]] != "dormant":  # dormant accounts stay silent until they wake
+                    everyday(out, rng, account, min(times), max(times), start, days)
     return out["accounts"], out["txns"], out["labels"]

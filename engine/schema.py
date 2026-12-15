@@ -21,3 +21,10 @@ UPI_LIMIT = 100_000
 
 TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 DATE_FORMAT = "%Y-%m-%d"
+
+# FIFO tracing: the lot name for money already in an account before the data (its own funds)
+OPENING_LOT = "OPENING"
+
+# One row per detector hit. evidence = comma-separated txn IDs; reason = plain-English text.
+SIGNAL_COLUMNS = ["account_id", "time", "family", "signal", "strength", "evidence", "reason"]
+FAMILIES = ["volume", "flow", "group"]
