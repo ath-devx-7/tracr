@@ -1,8 +1,10 @@
-"""Flow checks: pass-through, traced layering chains, channel switch, nothing stays (slow mule) and scatter-gather."""
+"""Flow checks: pass-through, traced layering chains, channel switch, nothing stays (slow mule), scatter-gather
+and money loops."""
 import networkx as nx
 import pandas as pd
 
 from engine.detectors import strength
+from engine.detectors.group import window
 from engine.schema import CASH_ACCOUNT, OPENING_LOT, SIGNAL_COLUMNS
 
 FAMILY = "flow"
@@ -37,6 +39,13 @@ GATHER_WINDOW = pd.Timedelta(hours=48)
 GATHER_MIN_MIDDLES = 3
 GATHER_SHARE = 0.7
 GATHER_EXTREME = 0.95     # almost all of what S sent reached G
+
+# Money loops (searched inside each midnight community, in the 7 days before it)
+LOOP_MIN_ACCOUNTS = 3
+LOOP_MAX_ACCOUNTS = 6
+LOOP_WINDOW = pd.Timedelta(hours=72)  # first to last payment
+LOOP_RETURN_SHARE = 0.5   # 50%+ of the first payment's traced money comes back to its payer
+LOOP_RETURN_EXTREME = 0.95
 
 
 def by_time(txn_ids, times):
@@ -343,17 +352,82 @@ def scatter_gather(features, txns, flows, times):
     return hits
 
 
-def detect(features, txns, flows, accounts):
+# ---------- money loops ----------
+
+def loops_from(first, graph, info):
+    """Loops of 3-6 accounts that start with payment `first`, following linked payments in `graph`.
+
+    Returns (payments, share of the first payment's traced money that came back to its payer) pairs.
+    """
+    origin, start = info.at[first, "from_account"], info.at[first, "timestamp"]
+    found = []
+    stack = [([first], [origin, info.at[first, "to_account"]], 1.0)]  # (payments, accounts so far, share)
+    while stack:
+        path, accounts, share = stack.pop()
+        if accounts[-1] == origin:  # money is back with the first payer
+            if len(path) >= LOOP_MIN_ACCOUNTS:
+                found.append((path, share))
+            continue
+        if len(path) == LOOP_MAX_ACCOUNTS:
+            continue
+        for nxt in graph.successors(path[-1]):  # linked payments always come later in time
+            receiver = info.at[nxt, "to_account"]
+            if receiver in accounts[1:] or info.at[nxt, "timestamp"] - start > LOOP_WINDOW:
+                continue
+            # Share of this payment's money that went on in the next one
+            part = graph[path[-1]][nxt]["weight"] / info.at[path[-1], "amount"]
+            stack.append((path + [nxt], accounts + [receiver], share * part))
+    return found
+
+
+def loop_hit(account_id, midnight, path, share, info, times):
+    """money_loop row for one member, timed at the midnight the loop was found."""
+    origin = info.at[path[0], "from_account"]
+    reason = (f"Money loop through {len(path)} accounts ({info.at[path[0], 'timestamp']:%d %b %H:%M} to "
+              f"{info.at[path[-1], 'timestamp']:%d %b %H:%M}): {share:.0%} of Rs {info.at[path[0], 'amount']:,.0f} "
+              f"traced back to {origin}")
+    score = strength(share, LOOP_RETURN_SHARE, LOOP_RETURN_EXTREME)
+    return hit({"account_id": account_id, "time": midnight}, "money_loop", score, by_time(path, times), reason)
+
+
+def money_loops(txns, flows, communities, times):
+    """Loops of 3-6 accounts inside one community, in time order within 72 hours, with 50%+ of the traced money back.
+
+    Uses the communities found at each midnight and only the 7 days of payments before it. One row per member,
+    timed at that midnight.
+    """
+    info = txns.set_index("txn_id")
+    graph = link_graph(payment_links(txns, flows))
+    linked = info.loc[list(graph.nodes)].reset_index()  # payments that pass traced money on, or carry it
+    hits = []
+    for midnight, found in communities.groupby("midnight"):
+        group_of = dict(zip(found["account_id"], found["community"]))
+        recent = window(linked, midnight)
+        recent = recent.assign(group=recent["from_account"].map(group_of))
+        inside = recent[recent["group"] == recent["to_account"].map(group_of)]  # both ends in the same community
+        for _, payments in inside.groupby("group"):
+            sub = graph.subgraph(payments["txn_id"])
+            for first in sub:
+                for path, share in loops_from(first, sub, info):
+                    if share < LOOP_RETURN_SHARE:
+                        continue
+                    members = {info.at[p, "from_account"] for p in path}
+                    hits += [loop_hit(acc, midnight, path, share, info, times) for acc in sorted(members)]
+    return hits
+
+
+def detect(features, txns, flows, accounts, communities):
     """All flow signals at the features snapshots (plus pattern-completion rows), using only data before each time.
 
-    `flows` is the FIFO tracing output. `accounts` is not needed by flow checks; it keeps detector inputs alike.
+    `flows` is the FIFO tracing output. `communities` is group.find_communities output (money loops are searched
+    inside them). `accounts` is not needed by flow checks; it keeps detector inputs alike.
     """
     times = txns.set_index("txn_id")["timestamp"]
     pieces = paid_in_pieces(txns, flows)
     incoming = dict(tuple(txns[txns["to_account"] != CASH_ACCOUNT].groupby("to_account")))
     hits = (pass_through(features, pieces, times) + layering_chain(features, txns, flows, times)
             + channel_switch(features, pieces, times) + nothing_stays(features, pieces, incoming, times)
-            + scatter_gather(features, txns, flows, times))
+            + scatter_gather(features, txns, flows, times) + money_loops(txns, flows, communities, times))
     signals = pd.DataFrame(hits, columns=SIGNAL_COLUMNS)
     # One row per (account, time, signal): keep the strongest (e.g. a completion row that is also a snapshot)
     signals = signals.sort_values(["strength", "evidence"], ascending=[False, True], kind="stable")

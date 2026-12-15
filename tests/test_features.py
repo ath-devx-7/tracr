@@ -157,6 +157,24 @@ def test_pass_on_share_and_hold_minutes_from_flows():
     assert math.isnan(row(features, "C", "11:00")["hold_minutes_1h"])  # C never sent money on
 
 
+def test_small_amounts_stay_exact_after_a_huge_one():
+    """IBM has payments up to 626 billion: a later Rs 0.10 must not be lost when running totals subtract."""
+    txns = make_txns([
+        ("T1", f"{DAY} 08:00", "C", "A", 626_035_501_453.45),
+        ("T2", f"{DAY} 08:30", "A", "B", 626_035_501_453.45),
+        ("T3", f"{DAY} 10:10", "C", "A", 0.10),
+        ("T4", f"{DAY} 10:20", "A", "B", 0.10),
+    ])
+    flows = make_flows([
+        ("A", "T1", "T2", 626_035_501_453.45, f"{DAY} 08:00", f"{DAY} 08:30"),
+        ("A", "T3", "T4", 0.10, f"{DAY} 10:10", f"{DAY} 10:20"),
+    ])
+    later = row(measure(txns, ACCOUNTS, flows), "A", "11:00")
+    assert later["in_amount_1h"] == 0.10
+    assert later["pass_on_share_1h"] == 1.0
+    assert later["hold_minutes_1h"] == 10.0
+
+
 def test_account_age_days():
     """Account age is T minus opened_on, in (fractional) days."""
     txns = make_txns([("T1", "2026-01-10 11:30", "A", "B", 100)])

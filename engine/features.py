@@ -9,6 +9,8 @@ WINDOWS = {"1h": pd.Timedelta(hours=1), "24h": pd.Timedelta(hours=24), "7d": pd.
 PEER_MEASURES = ["n_senders", "n_receivers", "in_amount", "out_amount"]
 # Amounts are rounded to paise, which removes tiny float noise left by subtracting running totals
 AMOUNT_DECIMALS = 2
+# Running totals are kept in whole paise: whole numbers stay exact when huge totals (IBM) are subtracted
+PAISE = 100
 
 
 def payment_sides(txns):
@@ -16,7 +18,8 @@ def payment_sides(txns):
     sides = []
     for account, counterparty, is_in in [("from_account", "to_account", 0), ("to_account", "from_account", 1)]:
         sides.append(pd.DataFrame({"account_id": txns[account], "counterparty": txns[counterparty],
-                                   "time": txns["timestamp"], "amount": txns["amount"], "n_in": is_in}))
+                                   "time": txns["timestamp"], "amount": (txns["amount"] * PAISE).round(),
+                                   "n_in": is_in}))
     events = pd.concat(sides, ignore_index=True)
     events = events[events["account_id"] != CASH_ACCOUNT].copy()
     events["n_out"] = 1 - events["n_in"]
@@ -81,20 +84,20 @@ def window_measures(snaps, events, lots, w, length):
     passed = active_sum(snaps, lots.assign(start=lots["out_time"], end=lots["in_time"] + length), ["amount"])
     # Traced money that left during the window, with its holding time
     minutes = (lots["out_time"] - lots["in_time"]).dt.total_seconds() / 60
-    left = active_sum(snaps, lots.assign(start=lots["out_time"], end=lots["out_time"] + length, n_lots=1,
+    left = active_sum(snaps, lots.assign(start=lots["out_time"], end=lots["out_time"] + length,
                                          amount_minutes=lots["amount"] * minutes),
-                      ["n_lots", "amount", "amount_minutes"])
+                      ["amount", "amount_minutes"])
     return pd.DataFrame({
         f"n_in_{w}": volume["n_in"].astype(int),
         f"n_out_{w}": volume["n_out"].astype(int),
-        f"in_amount_{w}": volume["in_amount"].round(AMOUNT_DECIMALS),
-        f"out_amount_{w}": volume["out_amount"].round(AMOUNT_DECIMALS),
+        f"in_amount_{w}": (volume["in_amount"] / PAISE).round(AMOUNT_DECIMALS),
+        f"out_amount_{w}": (volume["out_amount"] / PAISE).round(AMOUNT_DECIMALS),
         f"n_senders_{w}": distinct["n_in"].astype(int),
         f"n_receivers_{w}": distinct["n_out"].astype(int),
-        # Counts decide when a share is undefined (NaN), since float totals may not subtract to exactly 0
+        # A share is undefined (NaN) when there is nothing to divide by; paise totals are exact, so 0 means none
         f"new_contact_share_{w}": (volume["is_new"] / volume["is_contact"]).where(volume["is_contact"] > 0),
-        f"pass_on_share_{w}": (passed["amount"] / volume["in_amount"]).where(volume["n_in"] > 0),
-        f"hold_minutes_{w}": (left["amount_minutes"] / left["amount"]).where(left["n_lots"] > 0),
+        f"pass_on_share_{w}": (passed["amount"] / volume["in_amount"]).where(volume["in_amount"] > 0),
+        f"hold_minutes_{w}": (left["amount_minutes"] / left["amount"]).where(left["amount"] > 0),
     })
 
 
@@ -118,6 +121,7 @@ def measure(txns, accounts, flows):
     header = snaps.assign(type=snaps["account_id"].map(info["type"]),
                           account_age_days=(snaps["time"] - opened_on) / pd.Timedelta(days=1))
     lots = flows[flows["in_txn_id"] != OPENING_LOT]  # money that arrived by payment, not the account's own funds
+    lots = lots.assign(amount=(lots["amount"] * PAISE).round())
     blocks = [window_measures(snaps, events, lots, w, length) for w, length in WINDOWS.items()]
     features = pd.concat([header, *blocks], axis=1)
     add_peer_ranks(features)

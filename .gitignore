@@ -12,3 +12,6 @@ CLAUDE.md
 
 # Project Files
 FT04-solution-plan.pdf
+
+# Trained models (rebuilt by engine/evaluation)
+data/models/

@@ -2,6 +2,7 @@
 import pandas as pd
 
 from engine.detectors.flow import detect, find_chains
+from engine.detectors.group import COMMUNITY_COLUMNS, find_communities
 from engine.schema import ACCOUNT_COLUMNS, CASH_ACCOUNT, OPENING_LOT, SIGNAL_COLUMNS, TXN_COLUMNS
 from engine.tracing import FLOW_COLUMNS, trace
 
@@ -45,12 +46,14 @@ def feature_row(account_id, time, in_24h=0.0, in_7d=None, out_7d=0.0):
             "pass_on_share_24h": 1.0}
 
 
-def run(feature_rows, txns, flow_rows):
-    """Run detect on hand-made features, payments and flows."""
+def run(feature_rows, txns, flow_rows, communities=None):
+    """Run detect on hand-made features, payments and flows (no communities unless given)."""
     ids = (set(txns["from_account"]) | set(txns["to_account"])) - {CASH_ACCOUNT}
     accounts = pd.DataFrame([(a, "individual", pd.Timestamp("2020-01-01")) for a in sorted(ids)],
                             columns=ACCOUNT_COLUMNS)
-    return detect(pd.DataFrame(feature_rows), txns, make_flows(txns, flow_rows), accounts)
+    if communities is None:
+        communities = pd.DataFrame(columns=COMMUNITY_COLUMNS)
+    return detect(pd.DataFrame(feature_rows), txns, make_flows(txns, flow_rows), accounts, communities)
 
 
 def flagged(result, signal):
@@ -324,3 +327,85 @@ def test_no_duplicate_rows(worked_example):
     result = run(worked_features(), txns, WORKED_FLOWS)
     assert not result.duplicated(["account_id", "time", "signal"]).any()
     assert not run(*scatter()).duplicated(["account_id", "time", "signal"]).any()
+
+
+# ---------- money_loop ----------
+
+def loop(names, amounts, gaps_hours):
+    """Payments L1..Ln round names[0] -> names[1] -> ... -> names[0], from 10:00 on day 0.
+
+    Each account passes on part of the one payment it got; the first pays from its own funds. Returns (txns, flow rows).
+    """
+    time, rows = at(hours=10), []
+    for k, amount in enumerate(amounts):
+        if k:
+            time += pd.Timedelta(hours=gaps_hours[k - 1])
+        rows.append((f"L{k + 1}", time, names[k], names[(k + 1) % len(names)], amount, "IMPS"))
+    flow_rows = [(names[0], OPENING_LOT, "L1", amounts[0])]
+    flow_rows += [(names[k], f"L{k}", f"L{k + 1}", amounts[k]) for k in range(1, len(amounts))]
+    return make_txns(rows), flow_rows
+
+
+def community(names, midnights=(at(days=1),)):
+    """Communities table: one group holding these accounts at each given midnight."""
+    return pd.DataFrame([(m, 0, acc) for m in midnights for acc in names], columns=COMMUNITY_COLUMNS)
+
+
+def loop_rows(result):
+    """(account, time) pairs of money_loop rows."""
+    rows = result[result["signal"] == "money_loop"]
+    return set(zip(rows["account_id"], rows["time"]))
+
+
+SOMEONE = [feature_row("Z", at(hours=9))]  # flow checks need a features table; Z takes no part
+
+
+def test_money_loop_flags_every_member_at_midnight():
+    txns, flow_rows = loop("ABC", [100_000, 95_000, 90_250], [2, 2])
+    result = run(SOMEONE, txns, flow_rows, community("ABC"))
+    assert loop_rows(result) == {(acc, at(days=1)) for acc in "ABC"}
+    hit = result[result["signal"] == "money_loop"].iloc[0]
+    assert hit["family"] == "flow"
+    assert hit["evidence"] == "L1,L2,L3"
+    assert hit["strength"] == 94.7  # 90.25% came back: 50 + 50 x (0.9025 - 0.5) / (0.95 - 0.5)
+
+
+def test_money_loop_needs_one_community():
+    txns, flow_rows = loop("ABC", [100_000, 95_000, 90_250], [2, 2])
+    assert loop_rows(run(SOMEONE, txns, flow_rows)) == set()
+    assert loop_rows(run(SOMEONE, txns, flow_rows, community("AB"))) == set()
+
+
+def test_money_loop_needs_50_percent_back():
+    txns, flow_rows = loop("ABC", [100_000, 60_000, 40_000], [2, 2])  # 60% x 67% = 40% comes back
+    assert loop_rows(run(SOMEONE, txns, flow_rows, community("ABC"))) == set()
+
+
+def test_money_loop_within_72_hours():
+    amounts = [100_000, 95_000, 90_000, 85_000, 80_000]
+    txns, flow_rows = loop("ABCD", amounts[:4], [23, 23, 23])  # 69 hours
+    assert {acc for acc, _ in loop_rows(run(SOMEONE, txns, flow_rows, community("ABCD", [at(days=4)])))} == set("ABCD")
+    txns, flow_rows = loop("ABCDE", amounts, [20, 20, 20, 20])  # 80 hours
+    assert loop_rows(run(SOMEONE, txns, flow_rows, community("ABCDE", [at(days=4)]))) == set()
+
+
+def test_two_account_round_trip_is_not_a_loop():
+    txns, flow_rows = loop("AB", [100_000, 95_000], [2])
+    assert loop_rows(run(SOMEONE, txns, flow_rows, community("AB"))) == set()
+
+
+def test_money_loop_shows_only_after_the_midnight_after_it_completes():
+    txns, flow_rows = loop("ABC", [100_000, 95_000, 90_250], [10, 10])  # last payment at 06:00 on day 1
+    result = run(SOMEONE, txns, flow_rows, community("ABC", [at(days=1), at(days=2)]))
+    assert loop_rows(result) == {(acc, at(days=2)) for acc in "ABC"}
+
+
+def test_money_loop_with_real_communities():
+    txns, flow_rows = loop("ABC", [100_000, 95_000, 90_250], [2, 2])
+    result = run(SOMEONE, txns, flow_rows, find_communities(txns))
+    assert loop_rows(result) == {(acc, at(days=1)) for acc in "ABC"}
+
+
+def test_worked_example_has_no_loop(worked_example):
+    _, txns = worked_example
+    assert loop_rows(run(worked_features(), txns, WORKED_FLOWS, find_communities(txns))) == set()
