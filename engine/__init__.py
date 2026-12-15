@@ -1,1 +1,1 @@
-"""ProductName detection engine. Never imports Streamlit."""
+"""tracr detection engine. Never imports Streamlit."""

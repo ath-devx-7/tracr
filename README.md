@@ -1,8 +1,8 @@
-# ProductName
+# tracr
 
 Built for **TechFiesta'27 (PICT), FinTech problem FT04: money-mule and layering network detection**.
 
-ProductName reads a payments CSV and finds groups of accounts that move money together in suspicious ways. It traces the actual rupees hop by hop and gives an investigator explained **cases**. Each case lists the accounts, the payments, the time window, the pattern and its evidence, plus the innocent explanations that were checked.
+tracr reads a payments CSV and finds groups of accounts that move money together in suspicious ways. It traces the actual rupees hop by hop and gives an investigator explained **cases**. Each case lists the accounts, the payments, the time window, the pattern and its evidence, plus the innocent explanations that were checked.
 
 Every score runs from 0 to 100 and shows **review priority, not probability of guilt**. Results are worded as "pattern consistent with ..., review recommended". A person always makes the final decision.
 
