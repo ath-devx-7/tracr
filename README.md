@@ -80,6 +80,18 @@ docs/             plan PDF and README material
 - **Synthetic data:** our own generator, with a fixed random seed (the same seed always gives the same data). It produces 4,895 accounts and 141,018 payments over 60 days: normal people, shops and companies. It plants 6 cases of each fraud type (victim-fed mule rings, layering chains of 3 to 5 hops, money loops, scatter-gather, dormant accounts that wake up, slow mules). It also adds 6 cases of each innocent look-alike (a payroll company, a popular shop, a chit fund, a family that sends money in a loop, a flash fundraiser, a student receiving fees).
 - **IBM AML HI-Small:** download it from Kaggle (`ealtman2019/ibm-transactions-for-anti-money-laundering-aml`) and put the CSVs in `data/raw/`. It's converted into the same schema: 4,487,133 of its 5,078,345 rows pass validation, and the rest are logged as rejected.
 
+| | Synthetic (our generator) | IBM HI-Small |
+|---|---|---|
+| Payments | 141,018 | 4,487,133 (of 5,078,345 raw rows) |
+| Accounts | 4,895 | 515,088 listed; 422,734 send or receive money |
+| Time period | 60 days (1 Oct to 29 Nov 2026) | About 18 days (1 to 18 Sep 2022) |
+| File size | 8.2 MB | 333 MB after conversion (454 MB raw) |
+| Known fraud | 36 planted cases (6 types × 6) | 5,166 laundering payments in 2,338 cases: 370 follow a named pattern, 1,968 are single unassigned payments |
+| Innocent look-alikes | 36 cases (6 types × 6) | None |
+| Device IDs | Yes | No |
+
+The synthetic data runs through the whole pipeline in about a minute and a half and is the only dataset with innocent look-alikes and device IDs. IBM is the large, independent check; its laundering is rare (about 1 payment in 870 is labelled).
+
 ## Getting started
 
 ### Prerequisites
