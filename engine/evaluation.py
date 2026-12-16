@@ -276,7 +276,7 @@ def evaluate_generated(folder=GENERATED_OUTPUT, out_dir=EVALUATION_DIR):
             options = {"family_weight": weight, "ai_weight": round(1 - weight, 1), "high_score": high}
             row, _ = system_metrics(*rescore(txns, signals, ai, checks, **options),
                                     rings, case_labels, parts, "validation")
-            in_use = "yes" if (high, weight) == (HIGH_SCORE, FAMILY_WEIGHT) else ""
+            in_use = "yes" if (high, weight) == (HIGH_SCORE, FAMILY_WEIGHT) else "no"
             sensitivity.append({"High cut-off": high, "Family weight": weight, "AI weight": round(1 - weight, 1),
                                 "In use": in_use, **row})
 
