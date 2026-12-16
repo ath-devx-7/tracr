@@ -22,6 +22,11 @@ WORKED_PAYMENTS = [
 @pytest.fixture
 def worked_example():
     """The worked example as (accounts_df, txns_df) in the input schema: one 4-hop layering chain."""
+    return build_worked_example()
+
+
+def build_worked_example():
+    """Build the worked example's (accounts_df, txns_df)."""
     accounts = pd.DataFrame(
         [(acc, "individual", pd.Timestamp("2024-01-01")) for acc in ["V1", "V2", "V3", "M1", "M2", "M3", "M4", "X"]],
         columns=ACCOUNT_COLUMNS,

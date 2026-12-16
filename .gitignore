@@ -15,3 +15,8 @@ FT04-solution-plan.pdf
 
 # Trained models (rebuilt by engine/evaluation)
 data/models/
+
+# Pipeline outputs and analyst decisions (rebuilt or local)
+data/output/
+data/decisions.sqlite
+session-3-decisions.md
