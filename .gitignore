@@ -21,3 +21,10 @@ data/output/
 data/decisions.sqlite
 session-3-decisions.md
 thursday-decisions.md
+
+# React app: installed packages and build output (rebuilt with npm install / npm run build)
+web/node_modules/
+web/dist/
+# Design-skill working files
+.taste-skill/
+frontend-decisions.md

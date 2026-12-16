@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* Design tokens (achromatic ledger): ink chrome on a blue-grey ledger ground; the one data hue marks the money trail */
+@theme {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-ground: #f2f4f7;  /* page and sidebar */
+  --color-surface: #ffffff; /* cards */
+  --color-raised: #eceef1;  /* wells, secondary buttons */
+  --color-active: #e3e6ea;  /* active nav item, selected row */
+  --color-line: #e3e6ea;    /* card edges */
+  --color-rule: #eef0f2;    /* row rules */
+  --color-control: #cfd3d9; /* input and button borders */
+  --color-ink: #0a0a0a;
+  --color-muted: #5f646b;   /* secondary text, 5:1 on the ground */
+  --color-data: #1d5fbf;    /* the one data hue: traced money */
+  --color-high: #c4242a;
+  --color-medium: #b45309;
+  --color-outside: #a9afb7;
+}
+
+html { background: var(--color-ground); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--color-data); outline-offset: 2px; }

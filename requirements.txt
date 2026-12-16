@@ -9,4 +9,7 @@ streamlit==1.68.0
 st-cytoscape==0.0.5
 plotly==7.2.0
 pyarrow==26.0.1
+fastapi==0.168.1
+uvicorn==0.56.0
+httpx==0.29.0  # used by the API tests (FastAPI TestClient)
 pytest==9.2.0

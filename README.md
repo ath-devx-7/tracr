@@ -45,6 +45,8 @@ data/output/      pipeline and evaluation outputs (git-ignored)
 engine/           detection engine (never imports Streamlit)
 engine/detectors/ volume, flow and group checks
 app/              Streamlit pages: queue, case, rings, account, evaluation
+api/              FastAPI server: serves the pipeline's outputs to the React app
+web/              React app (Vite, TypeScript, Tailwind): overview, queue, case, rings, accounts, evaluation
 tests/            pytest tests
 docs/             plan PDF and README material
 ```
@@ -100,8 +102,10 @@ python -m engine.pipeline data/generated
 python -m engine.evaluation
 python -m engine.evaluation ibm
 
-# 5. Dashboard
-streamlit run app/main.py
+# 5. Dashboard: the React app (needs Node 22+), or the original Streamlit app
+cd web && npm install && npm run build && cd ..
+uvicorn api.main:app --port 8000        # then open http://localhost:8000
+streamlit run app/main.py               # the Streamlit version, at http://localhost:8501
 
 # Tests
 pytest
@@ -183,6 +187,11 @@ tracr is built on these open-source projects:
 - [Plotly](https://plotly.com/python/): charts
 - [PyArrow](https://arrow.apache.org/docs/python/): Parquet files
 - [SQLite](https://sqlite.org/): analyst decisions
+- [FastAPI](https://fastapi.tiangolo.com/) and [Uvicorn](https://www.uvicorn.org/): the API behind the React app
+- [React](https://react.dev/), [React Router](https://reactrouter.com/), [Vite](https://vite.dev/), [TypeScript](https://www.typescriptlang.org/) and [Tailwind CSS](https://tailwindcss.com/): the React app
+- [cytoscape-dagre](https://github.com/cytoscape/cytoscape.js-dagre): the left-to-right money graph layout
+- [Recharts](https://recharts.org/): charts in the React app
+- [Geist](https://vercel.com/font) (via Fontsource): the React app's typeface
 - [pytest](https://pytest.org/): tests
 
 Data: the IBM Transactions for Anti-Money Laundering dataset (Altman et al., "Realistic Synthetic Financial Transactions for Anti-Money Laundering Models", NeurIPS 2023), from Kaggle.
