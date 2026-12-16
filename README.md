@@ -80,35 +80,82 @@ docs/             plan PDF and README material
 - **Synthetic data:** our own generator, with a fixed random seed (the same seed always gives the same data). It produces 4,895 accounts and 141,018 payments over 60 days: normal people, shops and companies. It plants 6 cases of each fraud type (victim-fed mule rings, layering chains of 3 to 5 hops, money loops, scatter-gather, dormant accounts that wake up, slow mules). It also adds 6 cases of each innocent look-alike (a payroll company, a popular shop, a chit fund, a family that sends money in a loop, a flash fundraiser, a student receiving fees).
 - **IBM AML HI-Small:** download it from Kaggle (`ealtman2019/ibm-transactions-for-anti-money-laundering-aml`) and put the CSVs in `data/raw/`. It's converted into the same schema: 4,487,133 of its 5,078,345 rows pass validation, and the rest are logged as rejected.
 
-## Setup and running
+## Getting started
 
-Python 3.12. From the project folder:
+### Prerequisites
+
+- Python 3.12
+- Node.js 22 or newer (only for the React dashboard)
+- About 2 GB of free RAM for our data; about 8 GB for the IBM time and memory check
+
+### Installation
+
+From the project folder:
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate          # on Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 1. Data: synthetic data (and its answers), and optionally IBM
+cd web
+npm install
+npm run build                      # builds the React app into web/dist
+cd ..
+```
+
+### Quick start (once the data and results exist)
+
+```bash
+source .venv/bin/activate
+uvicorn api.main:app --port 8000
+```
+
+Open http://localhost:8000. This one server sends the pipeline's results to the React app and serves the app itself. Stop it with Ctrl+C.
+
+The original Streamlit dashboard still works too: `streamlit run app/main.py`, then open http://localhost:8501.
+
+### Full run from scratch
+
+Run these in order the first time, or after changing the engine:
+
+```bash
+# 1. Generate the synthetic data (and its answers)
 python -c "from engine.generator import write_files; write_files()"
+
+# 2. Optional: convert IBM HI-Small (CSVs from Kaggle in data/raw/)
 python -c "from engine.ingest import convert_ibm; convert_ibm()"
 
-# 2. Train the models (only the evaluation code reads the answers)
+# 3. Train the models (only the evaluation code reads the answers)
 python -c "from engine.ingest import load_dataset; from engine.evaluation import train_models; train_models('generated', *load_dataset('data/generated'))"
 
-# 3. Run every stage and save the tables the dashboard reads (about 4 minutes)
+# 4. Run every stage and save the results the dashboards read (about 4 minutes)
 python -m engine.pipeline data/generated
 
-# 4. Evaluation (about 6 minutes) and the IBM time and memory check (much longer)
+# 5. Evaluation tables (about 6 minutes) and, optionally, the IBM time and memory check (about 16 minutes)
 python -m engine.evaluation
 python -m engine.evaluation ibm
 
-# 5. Dashboard: the React app (needs Node 22+), or the original Streamlit app
-cd web && npm install && npm run build && cd ..
-uvicorn api.main:app --port 8000        # then open http://localhost:8000
-streamlit run app/main.py               # the Streamlit version, at http://localhost:8501
+# 6. Start the dashboard
+uvicorn api.main:app --port 8000
+```
 
-# Tests
-pytest
+Restart `uvicorn` after steps 4 or 5 so it reads the new results.
+
+### Development mode (editing the React app)
+
+Run the API and the Vite dev server in two terminals; the page reloads as you edit `web/src/`:
+
+```bash
+uvicorn api.main:app --port 8000   # terminal 1
+cd web && npm run dev              # terminal 2, then open http://localhost:5173
+```
+
+Run `npm run build` again when you're done, so http://localhost:8000 shows the new version.
+
+### Tests
+
+```bash
+pytest                             # about 2 minutes; the end-to-end test takes most of it
 ```
 
 ## Evaluation
