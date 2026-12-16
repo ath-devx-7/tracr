@@ -73,7 +73,7 @@ def test_case_page_saves_an_analyst_decision(app_env):
     [b for b in at.button if b.label == "Save decision"][0].click().run()
     assert not at.exception, at.exception
     import decisions
-    saved = decisions.history("C001")
+    saved = decisions.history("W1")  # the case is stored by its first payment, W1
     assert saved.iloc[0]["decision"] == "Needs more information" and saved.iloc[0]["note"] == "check the senders"
 
 

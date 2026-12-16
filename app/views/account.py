@@ -21,11 +21,10 @@ if shared.ready():
     own = scores[scores["account_id"] == account].sort_values("midnight")
     best = own.loc[own["score"].idxmax()]
 
-    cols = st.columns(4)
-    cols[0].metric("Type", info["type"])
-    cols[1].metric("Opened", f"{info['opened_on']:%d %b %Y}")
-    cols[2].metric("Best score", best["score"])
-    cols[3].metric("Best level", "High" if (own["level"] == "High").any() else best["level"])
+    st.write(f"**Type:** {info['type']} · **Opened:** {info['opened_on']:%d %b %Y}")  # text, so it is never cut off
+    cols = st.columns(2)
+    cols[0].metric("Best score", best["score"])
+    cols[1].metric("Best level", "High" if (own["level"] == "High").any() else best["level"])
     in_cases = out["members"].loc[out["members"]["account_id"] == account, "case_id"].tolist()
     st.write("In cases: " + (", ".join(in_cases) if in_cases else "none"))
 

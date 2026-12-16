@@ -92,7 +92,7 @@ def case_rows():
         high_accounts=cases["case_id"].map(high).fillna(0).astype(int),
         n_payments=cases["payments"].map(lambda p: len(ids(p))),
         patterns=cases["patterns"].map(ids),
-        decision=cases["case_id"].map(lambda c: status.get(c)))
+        decision=cases["payments"].map(lambda p: status.get(decisions.case_key(p))))
     return records(table)
 
 
@@ -106,7 +106,7 @@ def meta():
     return {"dataset": OUTPUT.name, "accounts": len(out["accounts"]), "payments": len(txns),
             "first_payment": txns["timestamp"].min().isoformat(), "last_payment": txns["timestamp"].max().isoformat(),
             "pipeline_ran": ran.isoformat(timespec="minutes"), "cases": len(cases),
-            "not_reviewed": int(sum(c not in status for c in cases["case_id"]))}
+            "not_reviewed": int(sum(decisions.case_key(p) not in status for p in cases["payments"]))}
 
 
 @app.get("/api/overview")
@@ -155,18 +155,21 @@ def case_detail(case_id: str):
     summary = next(row for row in case_rows() if row["case_id"] == case_id)
     return {"case": summary, "accounts": accounts,
             "payments": records(pays.assign(trail=pays["txn_id"].isin(trail_ids))),
-            "decisions": records(decisions.history(case_id)), "choices": decisions.CHOICES}
+            "decisions": records(decisions.history(decisions.case_key(case["payments"]))), "choices": decisions.CHOICES}
 
 
 @app.post("/api/cases/{case_id}/decision")
 def save_decision(case_id: str, body: Decision):
     """Save an analyst decision on a case and return the case's decision history."""
-    if case_id not in set(outputs()["cases"]["case_id"]):
+    cases = outputs()["cases"]
+    found = cases[cases["case_id"] == case_id]
+    if found.empty:
         raise HTTPException(404, f"No case {case_id}")
     if body.decision not in decisions.CHOICES:
         raise HTTPException(400, f"Decision must be one of: {', '.join(decisions.CHOICES)}")
-    decisions.save(case_id, body.decision, body.note.strip())
-    return records(decisions.history(case_id))
+    key = decisions.case_key(found.iloc[0]["payments"])
+    decisions.save(key, case_id, body.decision, body.note.strip())
+    return records(decisions.history(key))
 
 
 @app.get("/api/rings")

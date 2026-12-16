@@ -68,6 +68,7 @@ def test_saving_a_decision(client):
     assert saved.status_code == 200 and saved.json()[0]["note"] == "ask bank"
     assert client.get("/api/cases").json()[0]["decision"] == "Needs more information"
     assert client.get("/api/meta").json()["not_reviewed"] == 0
+    assert not api.decisions.history("W1").empty  # stored by the case's first payment, not by its case ID
 
 
 def test_accounts_and_ai_reasons(client):

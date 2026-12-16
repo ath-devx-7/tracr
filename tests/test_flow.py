@@ -1,7 +1,7 @@
 """Tests for engine/detectors/flow.py on tiny hand-made payments, FIFO flows and features."""
 import pandas as pd
 
-from engine.detectors.flow import detect, find_chains
+from engine.detectors.flow import chain_hit, detect, find_chains
 from engine.detectors.group import COMMUNITY_COLUMNS, find_communities
 from engine.schema import ACCOUNT_COLUMNS, CASH_ACCOUNT, OPENING_LOT, SIGNAL_COLUMNS, TXN_COLUMNS
 from engine.tracing import FLOW_COLUMNS, trace
@@ -462,3 +462,16 @@ def test_money_loop_with_real_communities():
 def test_worked_example_has_no_loop(worked_example):
     _, txns = worked_example
     assert loop_rows(run(worked_features(), txns, WORKED_FLOWS, find_communities(txns))) == set()
+
+
+def test_chain_reason_over_100_percent_says_money_was_added():
+    """When more traced money reaches the end than the sources sent, the reason says so instead of 'over 100%'."""
+    t = pd.Timestamp("2026-10-15 10:00")
+    chain = {"hops": 3, "start": t, "end": t, "source_amount": 50_000.0, "levels": [{"S"}, {"A"}, {"B"}, {"C"}],
+             "txn_ids": ["P1"]}
+    times = pd.Series({"P1": t})
+    over = chain_hit({"account_id": "A", "time": t}, {**chain, "traced_share": 1.72}, times)["reason"]
+    assert "Rs 86,000 reached the last account, more than the Rs 50,000 sent by 1 source account(s)" in over
+    assert "172%" not in over
+    under = chain_hit({"account_id": "A", "time": t}, {**chain, "traced_share": 0.93}, times)["reason"]
+    assert "93% of Rs 50,000 from 1 source account(s) traced to the last account" in under

@@ -85,6 +85,6 @@ if shared.ready():
         choice = st.radio("Decision", decisions.CHOICES)
         note = st.text_area("Note")
         if st.form_submit_button("Save decision"):
-            decisions.save(case_id, choice, note)
+            decisions.save(decisions.case_key(case["payments"]), case_id, choice, note)
             st.success("Saved.")
-    st.dataframe(decisions.history(case_id), hide_index=True, width="stretch")
+    st.dataframe(decisions.history(decisions.case_key(case["payments"])), hide_index=True, width="stretch")

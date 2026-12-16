@@ -144,9 +144,16 @@ def chain_hit(row, chain, times):
     """layering_chain row for one member of a chain."""
     score = (strength(chain["hops"], MIN_HOPS, HOPS_EXTREME)
              + strength(chain["traced_share"], CONTINUE_SHARE, TRACED_EXTREME)) / 2
+    sources = len(chain["levels"][0])
     reason = (f"Part of a {chain['hops']}-hop money chain ({chain['start']:%d %b %H:%M} to "
               f"{chain['end']:%d %b %H:%M}): {chain['traced_share']:.0%} of Rs {chain['source_amount']:,.0f} "
-              f"from {len(chain['levels'][0])} source account(s) traced to the last account")
+              f"from {sources} source account(s) traced to the last account")
+    if chain["traced_share"] > 1:  # the middle accounts added their own or untraced money along the way
+        reached = chain["traced_share"] * chain["source_amount"]
+        reason = (f"Part of a {chain['hops']}-hop money chain ({chain['start']:%d %b %H:%M} to "
+                  f"{chain['end']:%d %b %H:%M}): Rs {reached:,.0f} reached the last account, more than the "
+                  f"Rs {chain['source_amount']:,.0f} sent by {sources} source account(s), because accounts "
+                  f"along the chain added money of their own")
     return hit(row, "layering_chain", round(score, 1), by_time(chain["txn_ids"], times), reason)
 
 

@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="650" viewBox="0 0 1280 650" font-family="Geist, Inter, 'Segoe UI', Arial, sans-serif">
+  <!-- tracr architecture: data in at the top, the engine's 8 stages in the grey panel, results and dashboards below.
+       Columns are 208 wide at x = 60, 298, 536, 774, 1012 (30 apart). Blue marks traced money. -->
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c838c"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d5fbf"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #d5d9df; stroke-width: 1; }
+      .title { font-size: 14px; font-weight: 600; fill: #0a0a0a; }
+      .num { font-size: 13px; font-weight: 500; fill: #6b7079; }
+      .text { font-size: 12px; fill: #4a4f57; }
+      .line { stroke: #7c838c; stroke-width: 1.5; fill: none; }
+    </style>
+  </defs>
+  <rect width="1280" height="650" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="40" y="44" font-size="22" font-weight="600" fill="#0a0a0a">tracr architecture</text>
+  <text x="40" y="68" font-size="13" fill="#5f646b">From a payments CSV to explained cases an investigator can review. Scores mean review priority; a person decides.</text>
+
+  <!-- Inputs -->
+  <rect class="box" x="60" y="92" width="208" height="60" rx="8"/>
+  <text class="title" x="76" y="116">Synthetic generator</text>
+  <text class="text" x="76" y="136">Planted fraud, look-alikes</text>
+  <rect class="box" x="298" y="92" width="208" height="60" rx="8"/>
+  <text class="title" x="314" y="116">IBM AML HI-Small</text>
+  <text class="text" x="314" y="136">Converted, 4.49M payments</text>
+
+  <!-- Key -->
+  <line x1="790" y1="112" x2="820" y2="112" stroke="#1d5fbf" stroke-width="2.5"/>
+  <text class="text" x="830" y="116">Traced money: FIFO tracing feeds the flow checks</text>
+  <line x1="790" y1="136" x2="820" y2="136" stroke="#7c838c" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text class="text" x="830" y="140">Ground truth: read only by the evaluation</text>
+
+  <!-- Engine panel -->
+  <rect x="40" y="176" width="1200" height="314" rx="12" fill="#f2f4f7"/>
+  <text x="1220" y="200" text-anchor="end" font-size="13" font-weight="500" fill="#5f646b">engine/ (Python; never imports a user interface)</text>
+
+  <!-- Row 1: stages 1-5 -->
+  <rect class="box" x="60" y="214" width="208" height="86" rx="8"/>
+  <text x="76" y="240"><tspan class="num">1 </tspan><tspan class="title">Ingest</tspan></text>
+  <text class="text" x="76" y="262">Map CSVs to one schema;</text>
+  <text class="text" x="76" y="280">log rejected rows</text>
+
+  <rect class="box" x="298" y="214" width="208" height="86" rx="8"/>
+  <text x="314" y="240"><tspan class="num">2 </tspan><tspan class="title">Graph + measures</tspan></text>
+  <text class="text" x="314" y="262">Payments as timed arrows;</text>
+  <text class="text" x="314" y="280">1h, 24h, 7d vs peer type</text>
+
+  <rect class="box" x="536" y="214" width="208" height="86" rx="8" stroke="#1d5fbf" stroke-width="2"/>
+  <text x="552" y="240"><tspan class="num">3 </tspan><tspan class="title">FIFO money tracing</tspan></text>
+  <text class="text" x="552" y="262">Oldest money leaves first;</text>
+  <text class="text" x="552" y="280">rupees followed hop by hop</text>
+
+  <rect class="box" x="774" y="214" width="208" height="86" rx="8"/>
+  <text x="790" y="240"><tspan class="num">4 </tspan><tspan class="title">15 checks</tspan></text>
+  <text class="text" x="790" y="262">Volume, flow and group:</text>
+  <text class="text" x="790" y="280">chains, loops, rings</text>
+
+  <rect class="box" x="1012" y="214" width="208" height="86" rx="8"/>
+  <text x="1028" y="240"><tspan class="num">5 </tspan><tspan class="title">AI models</tspan></text>
+  <text class="text" x="1028" y="262">Isolation Forest and</text>
+  <text class="text" x="1028" y="280">XGBoost (SHAP reasons)</text>
+
+  <!-- Row 2: scoring, cases and exposure, saved results, evaluation -->
+  <rect class="box" x="60" y="370" width="208" height="100" rx="8"/>
+  <text x="76" y="396"><tspan class="num">6 </tspan><tspan class="title">Scoring</tspan></text>
+  <text class="text" x="76" y="418">Strongest signal per</text>
+  <text class="text" x="76" y="436">family + AI. High needs</text>
+  <text class="text" x="76" y="454">2+ families agreeing</text>
+
+  <rect class="box" x="298" y="370" width="208" height="46" rx="8"/>
+  <text x="314" y="389"><tspan class="num">7 </tspan><tspan class="title">Network exposure</tspan></text>
+  <text class="text" x="314" y="406">PageRank; never makes High</text>
+  <rect class="box" x="298" y="424" width="208" height="46" rx="8"/>
+  <text x="314" y="443"><tspan class="num">8 </tspan><tspan class="title">Cases</tspan></text>
+  <text class="text" x="314" y="460">Evidence IDs and checks</text>
+
+  <rect class="box" x="536" y="370" width="446" height="100" rx="8"/>
+  <text class="title" x="552" y="396">Saved results</text>
+  <text class="text" x="552" y="418">engine/pipeline.py runs stages 1 to 8 and saves every table</text>
+  <text class="text" x="552" y="436">the dashboards read, as Parquet files in data/output/</text>
+
+  <rect class="box" x="1012" y="370" width="208" height="100" rx="8"/>
+  <text class="title" x="1028" y="396">Evaluation</text>
+  <text class="text" x="1028" y="418">3 systems, one part</text>
+  <text class="text" x="1028" y="436">removed at a time,</text>
+  <text class="text" x="1028" y="454">IBM time and memory</text>
+
+  <!-- Row 3: dashboards and stores -->
+  <rect class="box" x="60" y="530" width="208" height="86" rx="8"/>
+  <text class="title" x="76" y="556">React app</text>
+  <text class="text" x="76" y="578">web/: overview, queue, case</text>
+  <text class="text" x="76" y="596">graph, rings, accounts</text>
+
+  <rect class="box" x="298" y="530" width="208" height="86" rx="8"/>
+  <text class="title" x="314" y="556">FastAPI server</text>
+  <text class="text" x="314" y="578">api/: results as JSON,</text>
+  <text class="text" x="314" y="596">saves analyst decisions</text>
+
+  <rect class="box" x="536" y="530" width="208" height="86" rx="8"/>
+  <text class="title" x="552" y="556">Analyst decisions</text>
+  <text class="text" x="552" y="578">SQLite, shared by</text>
+  <text class="text" x="552" y="596">both dashboards</text>
+
+  <rect class="box" x="774" y="530" width="208" height="86" rx="8"/>
+  <text class="title" x="790" y="556">Streamlit app</text>
+  <text class="text" x="790" y="578">app/: the original</text>
+  <text class="text" x="790" y="596">dashboard, kept as backup</text>
+
+  <rect class="box" x="1012" y="530" width="208" height="86" rx="8" stroke-dasharray="4 3"/>
+  <text class="title" x="1028" y="556">data/answers/</text>
+  <text class="text" x="1028" y="578">Planted-fraud ground truth;</text>
+  <text class="text" x="1028" y="596">only evaluation reads it</text>
+
+  <!-- Arrows: inputs into ingest -->
+  <path class="line" d="M164,152 V212" marker-end="url(#arrow)"/>
+  <path class="line" d="M402,152 V188 H230 V212" marker-end="url(#arrow)"/>
+  <!-- Row 1, left to right -->
+  <path class="line" d="M268,257 H296" marker-end="url(#arrow)"/>
+  <path class="line" d="M506,257 H534" marker-end="url(#arrow)"/>
+  <path d="M744,257 H772" stroke="#1d5fbf" stroke-width="2.5" fill="none" marker-end="url(#arrow-blue)"/>
+  <path class="line" d="M982,257 H1010" marker-end="url(#arrow)"/>
+  <!-- AI models down and back to scoring -->
+  <path class="line" d="M1116,300 V338 H164 V368" marker-end="url(#arrow)"/>
+  <!-- Row 2 -->
+  <path class="line" d="M268,393 H296" marker-end="url(#arrow)"/>
+  <path class="line" d="M268,447 H296" marker-end="url(#arrow)"/>
+  <path class="line" d="M506,393 H534" marker-end="url(#arrow)"/>
+  <path class="line" d="M506,447 H534" marker-end="url(#arrow)"/>
+  <path class="line" d="M982,420 H1010" marker-end="url(#arrow)"/>
+  <!-- Results to the dashboards -->
+  <path class="line" d="M600,470 V505 H402 V528" marker-end="url(#arrow)"/>
+  <path class="line" d="M878,470 V528" marker-end="url(#arrow)"/>
+  <path class="line" d="M298,573 H270" marker-end="url(#arrow)"/>
+  <path class="line" d="M506,573 H534" marker-end="url(#arrow)"/>
+  <path class="line" d="M774,573 H746" marker-end="url(#arrow)"/>
+  <!-- Ground truth, evaluation only -->
+  <path class="line" d="M1116,530 V472" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+</svg>

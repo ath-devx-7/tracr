@@ -4,6 +4,7 @@ Everything (answers, models, outputs) goes to a temporary folder, so the real da
 Takes about 90 seconds.
 """
 import pandas as pd
+import pytest
 
 from engine import evaluation, pipeline
 from engine.generator import generate
@@ -13,6 +14,7 @@ from engine.schema import DATE_FORMAT, TIMESTAMP_FORMAT
 SMALL = 800  # accounts asked from the generator (about 700 after planting); the default is 5,000
 
 
+@pytest.mark.slow  # about 90 seconds: skipped by plain `pytest`, run with `pytest -m slow`
 def test_whole_chain_on_a_small_generated_dataset(tmp_path, monkeypatch):
     monkeypatch.setattr(evaluation, "ANSWERS_DIR", tmp_path / "answers")
     monkeypatch.setattr(evaluation, "MODELS_DIR", tmp_path / "models")  # the evaluation's reruns load models here

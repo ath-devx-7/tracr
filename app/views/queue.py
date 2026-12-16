@@ -16,7 +16,7 @@ if shared.ready():
     table = cases.assign(high_accounts=cases["case_id"].map(high).fillna(0).astype(int),
                          patterns=cases["patterns"].map(shared.words), money=cases["money"].map(shared.rupees),
                          window=cases["start"].dt.strftime("%d %b %H:%M") + " to " + cases["end"].dt.strftime("%d %b %H:%M"),
-                         decision=cases["case_id"].map(lambda c: status.get(c, "Not reviewed")))
+                         decision=cases["payments"].map(lambda p: status.get(decisions.case_key(p), "Not reviewed")))
 
     left, middle, right = st.columns(3)
     left.metric("Cases", len(cases))
