@@ -114,3 +114,17 @@ def test_rows_only_for_accounts_with_a_signal_and_columns():
 def test_no_signals_gives_an_empty_table():
     scores = score_accounts(payments(), signals([]), NO_AI, NO_CHECKS)
     assert scores.empty and list(scores.columns) == SCORE_COLUMNS
+
+
+def test_weights_ai_columns_and_high_cut_off_can_be_changed():
+    # Families 100 and 60 (average 80); XGBoost top 0.1% -> AI part 100, Isolation Forest top 1% -> 50
+    sig = signals([("A", at(10, days=20), "flow", 100), ("A", at(11, days=20), "group", 60)])
+    ai = pd.DataFrame([("A", at(10, days=20), 99.9, 99.0)], columns=NO_AI.columns)
+    txns = payments(last_day=20)
+    rules_only = score_accounts(txns, sig, ai, NO_CHECKS, family_weight=1.0, ai_weight=0.0)
+    assert one(rules_only, "A", at(days=21))["score"] == 80.0
+    forest_only = score_accounts(txns, sig, ai, NO_CHECKS, ai_columns=["iforest"])
+    assert one(forest_only, "A", at(days=21))["score"] == 71.0  # 0.7 x 80 + 0.3 x 50
+    strict = score_accounts(txns, sig, ai, NO_CHECKS, high_score=90)
+    row = one(strict, "A", at(days=21))
+    assert row["score"] == 78.5 and row["level"] == "Medium"  # High at the usual 70, not at 90

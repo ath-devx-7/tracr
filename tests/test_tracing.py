@@ -133,3 +133,10 @@ def test_sums_match_on_generated_data():
         pytest.skip("generated data not present")
     _, txns = load_dataset(GENERATED_DIR)
     assert_sums_match(txns, trace(txns))
+
+
+def test_without_time_order_payments_are_traced_in_the_order_given():
+    """For the evaluation's 'no time order' check: A can spend P1's money before P1 arrives."""
+    txns = make_txns([("P2", "10:05", "A", "B", 100, "UPI"), ("P1", "10:00", "X", "A", 100, "UPI")])
+    assert as_tuples(trace(txns, in_time_order=False)) == [("A", OPENING_LOT, "P2", 100), ("X", OPENING_LOT, "P1", 100)]
+    assert ("A", "P1", "P2", 100) in as_tuples(trace(txns))  # in time order, P2 uses P1's money

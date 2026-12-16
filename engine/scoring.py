@@ -44,11 +44,12 @@ def strongest(signals, ai, midnight):
     return rows.rename_axis(index="account_id", columns=None).reset_index().assign(midnight=midnight)
 
 
-def score_accounts(txns, signals, ai, checks):
+def score_accounts(txns, signals, ai, checks, family_weight=FAMILY_WEIGHT, ai_weight=AI_WEIGHT,
+                   ai_columns=("xgb", "iforest"), high_score=HIGH_SCORE):
     """Account scores (SCORE_COLUMNS) at every midnight, for accounts with a signal in the 7 days up to it.
 
     `ai` has one row per features snapshot (account_id, time, xgb, iforest percentiles); `checks` is
-    explain.innocent_checks output.
+    explain.innocent_checks output. The weights, AI columns and High cut-off can be changed for evaluation.
     """
     rows = [strongest(signals, ai, midnight) for midnight in midnights(txns)]
     rows = [r for r in rows if not r.empty]
@@ -56,14 +57,14 @@ def score_accounts(txns, signals, ai, checks):
         return pd.DataFrame(columns=SCORE_COLUMNS)
     scores = pd.concat(rows, ignore_index=True)
     top_two = np.sort(scores[FAMILIES].to_numpy(), axis=1)[:, -2:].mean(axis=1)
-    ai_score = (ai_part(scores["xgb"]) + ai_part(scores["iforest"])) / 2
-    scores["score"] = (FAMILY_WEIGHT * top_two + AI_WEIGHT * ai_score).round(1)
+    ai_score = sum(ai_part(scores[column]) for column in ai_columns) / len(ai_columns)
+    scores["score"] = (family_weight * top_two + ai_weight * ai_score).round(1)
     scores["families"] = (scores[FAMILIES] > 0).sum(axis=1)
     # Innocent: any check fits for this account at this midnight
     fit = checks[checks["known_contacts"].astype(bool) | checks["steady_history"].astype(bool)]
     fit_keys = set(zip(fit["account_id"], fit["midnight"]))
     scores["innocent"] = [key in fit_keys for key in zip(scores["account_id"], scores["midnight"])]
     warmed_up = (scores["midnight"] >= txns["timestamp"].min().normalize() + WARM_UP) | (scores["group"] > 0)
-    high = (scores["score"] >= HIGH_SCORE) & (scores["families"] >= HIGH_MIN_FAMILIES) & ~scores["innocent"] & warmed_up
+    high = (scores["score"] >= high_score) & (scores["families"] >= HIGH_MIN_FAMILIES) & ~scores["innocent"] & warmed_up
     scores["level"] = np.select([high, scores["score"] >= MEDIUM_SCORE], ["High", "Medium"], "Low")
     return scores[SCORE_COLUMNS].sort_values(["midnight", "account_id"], ignore_index=True)

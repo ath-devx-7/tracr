@@ -2,7 +2,8 @@
 import pandas as pd
 
 from engine import evaluation
-from engine.schema import LABEL_COLUMNS, TXN_COLUMNS
+from engine.schema import LABEL_COLUMNS, OPENING_LOT, TXN_COLUMNS
+from engine.tracing import FLOW_COLUMNS
 
 DAY0 = pd.Timestamp("2026-10-15 00:00")
 
@@ -106,3 +107,62 @@ def test_an_account_in_two_cases_follows_its_first_case():
                          + [(f"c{k}", "mule_ring", f"A{k}", "mule", "T1") for k in range(3, 9)])
     parts = evaluation.split_parts([], case_labels)
     assert parts["SHARED"] == parts["V1"]
+
+
+# ---------- trace_previous (the 'no FIFO' check) ----------
+
+def test_previous_payment_match_uses_only_the_last_payment_in():
+    txns = pd.DataFrame([("P1", at(10), "X", "A", 100.0, "UPI", ""), ("P2", at(11), "Y", "A", 50.0, "UPI", ""),
+                         ("P3", at(12), "A", "B", 120.0, "UPI", ""), ("P4", at(13), "A", "B", 30.0, "UPI", "")],
+                        columns=TXN_COLUMNS)
+    flows = evaluation.trace_previous(txns)
+    a = flows[flows["account_id"] == "A"]
+    assert list(zip(a["in_txn_id"], a["out_txn_id"], a["amount"])) == [
+        ("P2", "P3", 50.0), (OPENING_LOT, "P3", 70.0),  # only P2 is looked at, the rest is own funds
+        ("P2", "P4", 30.0)]                             # P2 is compared again: nothing is used up
+    assert list(flows.columns) == FLOW_COLUMNS
+
+
+# ---------- rings, parts and metrics ----------
+
+def test_main_part_is_the_most_common_part():
+    parts = {"a": "test", "b": "test", "c": "train"}
+    assert evaluation.main_part({"a", "b", "c", "unknown"}, parts) == "test"
+
+
+def metric_inputs():
+    """Two test rings (r1 caught in full, r2 half caught), one train ring, a look-alike and normal accounts."""
+    case_labels = labels([("r1", "mule_ring", "R1a", "mule", "T1"), ("r1", "mule_ring", "R1b", "mule", "T1"),
+                          ("r1", "mule_ring", "V1", "victim", "T1"),
+                          ("r2", "money_loop", "R2a", "member", "T2"), ("r2", "money_loop", "R2b", "member", "T2"),
+                          ("r3", "money_loop", "R3a", "member", "T3"),
+                          ("lookalike_payroll_01", "lookalike_payroll", "L1", "innocent", "T3")])
+    txns = make_txns([("T1", at(10)), ("T2", at(12)), ("T3", at(13))])
+    parts = {"R1a": "test", "R1b": "test", "R2a": "test", "R2b": "test", "L1": "test", "N1": "test", "N2": "test",
+             "R3a": "train", "N3": "train"}
+    scores = pd.DataFrame([("R1a", at(days=1), "High"), ("R1b", at(days=1), "Medium"), ("R2a", at(days=1), "Medium"),
+                           ("L1", at(days=1), "High"), ("N1", at(days=2), "High"), ("N3", at(days=1), "High")],
+                          columns=["account_id", "midnight", "level"])
+    cases = pd.DataFrame([("C1", 90.0), ("C2", 80.0), ("C3", 70.0), ("C4", 95.0)], columns=["case_id", "score"])
+    members = pd.DataFrame([("C1", "R1a"), ("C1", "R1b"), ("C2", "N1"), ("C2", "N2"), ("C3", "R2a"),
+                            ("C4", "N3"), ("C4", "R3a")], columns=["case_id", "account_id"])  # C4 is a train case
+    return scores, cases, members, evaluation.planted_rings(case_labels, txns), case_labels, parts
+
+
+def test_planted_rings_keep_fraud_side_accounts_and_skip_look_alikes():
+    rings = metric_inputs()[3]
+    assert list(rings.index) == ["r1", "r2", "r3"]
+    assert rings.at["r1", "accounts"] == {"R1a", "R1b"}  # the victim is not fraud-side
+    assert rings.at["r2", "scenario"] == "money_loop" and rings.at["r2", "start"] == at(12)
+
+
+def test_system_metrics_on_the_test_part(monkeypatch):
+    monkeypatch.setattr(evaluation, "TOP_K", [1, 2])
+    row, found = evaluation.system_metrics(*metric_inputs(), "test")
+    assert row["Precision top 1 (%)"] == 100 and row["Recall top 1 (%)"] == 50   # C1 (C4 is train, left out)
+    assert row["Precision top 2 (%)"] == 50 and row["Recall top 2 (%)"] == 50    # C1, C2 (normal accounts only)
+    assert row["Rings found"] == "2/2"           # C3 holds 1 of r2's 2 accounts: 50% is enough
+    assert row["Look-alike accounts High"] == "1/1"
+    assert row["Normal accounts High"] == "1/2"  # N1 (N3 is train)
+    assert row["Median hours to flag"] == 14     # r1: 10:00 to the next midnight; r2 never High
+    assert found.to_dict() == {"r1": True, "r2": True}

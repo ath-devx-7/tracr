@@ -31,9 +31,13 @@ def spend(lots, amount):
     return pieces
 
 
-def trace(txns):
-    """Return a flows DataFrame (FLOW_COLUMNS) tracing every payment's money back to the lots that funded it."""
-    txns = txns.sort_values("timestamp", kind="stable")  # stable: same-time payments keep row order
+def trace(txns, in_time_order=True):
+    """Return a flows DataFrame (FLOW_COLUMNS) tracing every payment's money back to the lots that funded it.
+
+    in_time_order=False traces the rows in the order given (only the evaluation's 'no time order' check does this).
+    """
+    if in_time_order:
+        txns = txns.sort_values("timestamp", kind="stable")  # stable: same-time payments keep row order
     queues = defaultdict(deque)  # account_id -> deque of [txn_id, amount left, time]
     rows = []
     for tid, ts, src, dst, amt in zip(txns["txn_id"], txns["timestamp"], txns["from_account"],
