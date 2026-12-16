@@ -141,6 +141,43 @@ uvicorn api.main:app --port 8000
 
 Restart `uvicorn` after steps 4 or 5 so it reads the new results.
 
+### Running on IBM HI-Small
+
+First convert IBM into our format (step 2 above). Then run the pipeline with IBM's own models (`model_name='ibm'`). Don't use `python -m engine.pipeline data/raw/ibm`, which loads the synthetic-data models.
+
+The whole dataset (4.49M payments) likely takes 2 to 6 hours and may come close to 15 GB of RAM:
+
+```bash
+python -c "from engine import pipeline; pipeline.run('data/raw/ibm', 'data/output/ibm', model_name='ibm')"
+```
+
+To stop only this run if memory runs out, put `systemd-run --user --scope -p MemoryMax=12G` in front of the command (Linux).
+
+A faster slice of the first 2M payments (about 11 days of IBM, the same slice the IBM models trained on) takes about an hour:
+
+```bash
+python -c "
+import os, shutil, pandas as pd
+t = pd.read_csv('data/raw/ibm/transactions.csv', dtype=str)
+t = t.sort_values('timestamp', kind='stable').head(2_000_000)
+os.makedirs('data/raw/ibm_2m', exist_ok=True)
+t.to_csv('data/raw/ibm_2m/transactions.csv', index=False)
+shutil.copy('data/raw/ibm/accounts.csv', 'data/raw/ibm_2m/accounts.csv')
+"
+python -c "from engine import pipeline; pipeline.run('data/raw/ibm_2m', 'data/output/ibm_2m', model_name='ibm')"
+```
+
+To show the IBM results on the website, start the server pointed at them (use `ibm_2m` if you ran the slice):
+
+```bash
+TRACR_OUTPUT=data/output/ibm TRACR_MODEL=ibm uvicorn api.main:app --port 8000
+```
+
+Start it again without the two settings to go back to the synthetic data. On IBM:
+
+- The Evaluation page still shows the synthetic-data evaluation.
+- Expect very few or no High accounts. IBM has no device IDs, so the shared-device check never fires, and most of its accounts appear only in single bursts.
+
 ### Development mode (editing the React app)
 
 Run the API and the Vite dev server in two terminals; the page reloads as you edit `web/src/`:
