@@ -50,14 +50,28 @@ def test_two_strongest_families_make_the_score():
 
 
 def test_ai_part_counts_only_in_the_top_1_percent():
-    sig = signals([("A", at(10), "flow", 100), ("A", at(11), "group", 100)])
-    ai = pd.DataFrame([("A", at(10), 99.9, 99.0), ("A", at(9), 50.0, 98.0)], columns=NO_AI.columns)
-    row = one(score_accounts(payments(), sig, ai, NO_CHECKS), "A", at(days=1))
+    # Day 20, so the 14-day warm-up is over
+    sig = signals([("A", at(10, days=20), "flow", 100), ("A", at(11, days=20), "group", 100)])
+    ai = pd.DataFrame([("A", at(10, days=20), 99.9, 99.0), ("A", at(9, days=20), 50.0, 98.0)], columns=NO_AI.columns)
+    row = one(score_accounts(payments(last_day=20), sig, ai, NO_CHECKS), "A", at(days=21))
     # XGBoost top 0.1% -> 100, Isolation Forest top 1% -> 50: AI part 75, so 70 + 0.3 x 75
     assert row["score"] == 92.5
     assert row["level"] == "High"
-    ai_low = pd.DataFrame([("A", at(10), 98.9, 98.9)], columns=NO_AI.columns)
-    assert one(score_accounts(payments(), sig, ai_low, NO_CHECKS), "A", at(days=1))["score"] == 70.0
+    ai_low = pd.DataFrame([("A", at(10, days=20), 98.9, 98.9)], columns=NO_AI.columns)
+    assert one(score_accounts(payments(last_day=20), sig, ai_low, NO_CHECKS), "A", at(days=21))["score"] == 70.0
+
+
+def test_no_high_during_the_14_day_warm_up_without_group_evidence():
+    sig = signals([("A", at(10), "flow", 100), ("A", at(11), "volume", 100),
+                   ("A", at(10, days=13), "flow", 100), ("A", at(11, days=13), "volume", 100)])
+    scores = score_accounts(payments(last_day=14), sig, NO_AI, NO_CHECKS)
+    assert one(scores, "A", at(days=1))["level"] == "Medium"   # score 70 with 2 families, but day 1
+    assert one(scores, "A", at(days=14))["level"] == "High"    # 14 days after the data starts
+
+
+def test_group_evidence_allows_high_during_the_warm_up():
+    sig = signals([("A", at(10), "flow", 100), ("A", at(11), "group", 100)])
+    assert one(score_accounts(payments(), sig, NO_AI, NO_CHECKS), "A", at(days=1))["level"] == "High"
 
 
 def test_high_needs_two_families():

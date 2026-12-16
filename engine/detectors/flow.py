@@ -5,7 +5,7 @@ import pandas as pd
 
 from engine.detectors import strength
 from engine.detectors.group import window
-from engine.schema import CASH_ACCOUNT, OPENING_LOT, SIGNAL_COLUMNS
+from engine.schema import CASH_ACCOUNT, OPENING_LOT, SIGNAL_COLUMNS, UPI_LIMIT
 
 FAMILY = "flow"
 MIN_FLOW_AMOUNT = 10_000  # flow checks ignore money (and inflow) under Rs 10,000
@@ -27,6 +27,8 @@ PASS_THROUGH_EXTREME = 0.95  # a mule keeps only a small cut, so 95%+ passed on 
 SWITCH_SHARE = 0.7
 SWITCH_EXTREME = 0.95        # almost all of it changed channel
 CASH_OUT_CHANNELS = ["ATM", "CASH"]
+BANK_CHANNELS = ["UPI", "IMPS", "NEFT"]
+BANK_TRANSFERS = ["IMPS", "NEFT"]  # both are plain bank transfers for any amount, so moving between them is no switch
 
 # Nothing stays (slow mule)
 SLOW_WINDOW = pd.Timedelta(days=7)
@@ -197,10 +199,13 @@ def layering_chain(features, txns, flows, times):
 # ---------- per-account checks ----------
 
 def paid_in_pieces(txns, flows):
-    """Map account -> its traced money that came in by payment (not OPENING), with in and out channels."""
-    channel = txns.set_index("txn_id")["channel"]
+    """Map account -> its traced money that came in by payment (not OPENING), with in and out channels and amounts."""
+    info = txns.set_index("txn_id")
     pieces = flows[flows["in_txn_id"] != OPENING_LOT]
-    pieces = pieces.assign(in_channel=pieces["in_txn_id"].map(channel), out_channel=pieces["out_txn_id"].map(channel))
+    pieces = pieces.assign(in_channel=pieces["in_txn_id"].map(info["channel"]),
+                           out_channel=pieces["out_txn_id"].map(info["channel"]),
+                           in_paid=pieces["in_txn_id"].map(info["amount"]),
+                           out_paid=pieces["out_txn_id"].map(info["amount"]))
     return dict(tuple(pieces.groupby("account_id")))
 
 
@@ -237,12 +242,22 @@ def pass_through(features, pieces, times):
     return hits
 
 
+def forced_by_upi_limit(pieces):
+    """True where a UPI <-> IMPS/NEFT change was forced: one of the two payments was too big for UPI."""
+    bank_only = pieces["in_channel"].isin(BANK_CHANNELS) & pieces["out_channel"].isin(BANK_CHANNELS)
+    upi_side = (pieces["in_channel"] == "UPI") | (pieces["out_channel"] == "UPI")
+    too_big = (pieces["in_paid"] > UPI_LIMIT) | (pieces["out_paid"] > UPI_LIMIT)
+    return bank_only & upi_side & too_big
+
+
 def channel_switch(features, pieces, times):
     """70%+ of the last 24 hours' inflow left on a different channel than it came in on, or as cash."""
     hits = []
     for row in passed_on_rows(features, pieces, SWITCH_SHARE).to_dict("records"):
         recent = recent_pieces(pieces, row)
-        moved = recent[(recent["out_channel"] != recent["in_channel"]) | recent["out_channel"].isin(CASH_OUT_CHANNELS)]
+        both_transfers = recent["in_channel"].isin(BANK_TRANSFERS) & recent["out_channel"].isin(BANK_TRANSFERS)
+        switched = (recent["out_channel"] != recent["in_channel"]) & ~both_transfers & ~forced_by_upi_limit(recent)
+        moved = recent[recent["out_channel"].isin(CASH_OUT_CHANNELS) | switched]
         share = moved["amount"].sum() / row["in_amount_24h"]
         if share >= SWITCH_SHARE:
             reason = (f"{share:.0%} of Rs {row['in_amount_24h']:,.0f} received in the last 24h "
@@ -258,10 +273,13 @@ def seconds_until(end, moments, start):
 
 
 def nothing_stays(features, pieces, incoming, times):
-    """Over 7 days, 90%+ of the inflow went out and the traced balance averaged under 10% of the inflow."""
+    """Over 7 days, 90%+ of the inflow was traced leaving again and the traced balance averaged under 10% of it.
+
+    Measured on traced money, so paying out older savings (e.g. salaries) does not count as passing money on.
+    """
     hits = []
     rows = busy_rows(features, pieces, "in_amount_7d")
-    rows = rows[rows["out_amount_7d"] >= SLOW_OUT_SHARE * rows["in_amount_7d"]]
+    rows = rows[rows["pass_on_share_7d"] >= SLOW_OUT_SHARE]
     for row in rows.to_dict("records"):
         end, start = row["time"], row["time"] - SLOW_WINDOW
         lots = incoming[row["account_id"]]
@@ -273,9 +291,9 @@ def nothing_stays(features, pieces, incoming, times):
                 - (spent["amount"] * seconds_until(end, spent["out_time"], start)).sum())
         balance_share = held / SLOW_WINDOW.total_seconds() / row["in_amount_7d"]
         if balance_share < SLOW_BALANCE_SHARE:
-            out_share = row["out_amount_7d"] / row["in_amount_7d"]
-            reason = (f"Over 7 days sent on {out_share:.0%} of Rs {row['in_amount_7d']:,.0f} received; the average "
-                      f"balance of that money was only {balance_share:.0%} of it")
+            out_share = row["pass_on_share_7d"]
+            reason = (f"Over 7 days {out_share:.0%} of Rs {row['in_amount_7d']:,.0f} received was traced leaving "
+                      f"again; the average balance of that money was only {balance_share:.0%} of it")
             evidence = by_time([*lots.loc[lots["timestamp"] >= start, "txn_id"],
                                 *spent.loc[spent["out_time"] >= start, "out_txn_id"]], times)
             hits.append(hit(row, "nothing_stays", strength(out_share, SLOW_OUT_SHARE, SLOW_OUT_EXTREME),

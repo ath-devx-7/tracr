@@ -36,14 +36,18 @@ def make_flows(txns, rows):
                          for acc, tin, tout, amt in rows], columns=FLOW_COLUMNS)
 
 
-def feature_row(account_id, time, in_24h=0.0, in_7d=None, out_7d=0.0):
+def feature_row(account_id, time, in_24h=0.0, in_7d=None, out_7d=0.0, passed_7d=None):
     """One features row with only the columns flow checks read (7-day inflow defaults to the 24h one).
 
     pass_on_share_24h is only a quick filter in flow checks, so 1.0 (never filters) is fine here.
+    passed_7d is the traced share of the 7-day inflow that already left; by default out / in, at most 1.
     """
+    in_7d = float(in_24h if in_7d is None else in_7d)
+    if passed_7d is None:
+        passed_7d = min(out_7d / in_7d, 1.0) if in_7d else 0.0
     return {"account_id": account_id, "time": time, "type": "individual", "in_amount_24h": float(in_24h),
-            "in_amount_7d": float(in_24h if in_7d is None else in_7d), "out_amount_7d": float(out_7d),
-            "pass_on_share_24h": 1.0}
+            "in_amount_7d": in_7d, "out_amount_7d": float(out_7d), "pass_on_share_24h": 1.0,
+            "pass_on_share_7d": float(passed_7d)}
 
 
 def run(feature_rows, txns, flow_rows, communities=None):
@@ -139,7 +143,8 @@ def test_worked_example_signals(worked_example):
     result = run(worked_features(), txns, WORKED_FLOWS)
     assert flagged(result, "layering_chain") == {"M1", "M2", "M3", "M4", "X"}
     assert flagged(result, "pass_through") == {"M1", "M2", "M3", "M4"}
-    assert flagged(result, "channel_switch") == {"M4"}  # UPI in, IMPS out
+    # M4: UPI in, IMPS out, but the Rs 1,32,000 payment to X is above the UPI limit, so the switch was forced
+    assert flagged(result, "channel_switch") == set()
     assert flagged(result, "nothing_stays") == {"M1", "M2", "M3", "M4"}
     assert not set(result["account_id"]) & {"V1", "V2", "V3"}  # sources may be victims: never flagged
 
@@ -224,6 +229,40 @@ def test_channel_switch_fires_for_upi_in_imps_out():
     assert flagged(result, "channel_switch") == {"M"}
 
 
+def test_channel_switch_not_when_the_upi_limit_forced_it():
+    # Family sends 60k + 55k by UPI; the 115k fee is above the UPI limit, so it has to go by IMPS
+    txns = make_txns([("P1", at(hours=10), "S1", "M", 60_000, "UPI"), ("P2", at(hours=10, minutes=5), "S2", "M", 55_000, "UPI"),
+                      ("P3", at(hours=10, minutes=20), "M", "R", 115_000, "IMPS")])
+    flow_rows = [("S1", OPENING_LOT, "P1", 60_000), ("S2", OPENING_LOT, "P2", 55_000),
+                 ("M", "P1", "P3", 60_000), ("M", "P2", "P3", 55_000)]
+    result = run([feature_row("M", at(hours=11), 115_000, out_7d=115_000)], txns, flow_rows)
+    assert flagged(result, "channel_switch") == set()
+
+
+def test_channel_switch_not_when_big_bank_money_leaves_by_upi():
+    # A 3-lakh client payment can only arrive by IMPS/NEFT; paying five 50k salaries by UPI is normal
+    rows = [("P0", at(hours=10), "S", "M", 300_000, "IMPS")]
+    rows += [(f"Q{k}", at(hours=10, minutes=10 + k), "M", f"E{k}", 50_000, "UPI") for k in range(5)]
+    flow_rows = [("S", OPENING_LOT, "P0", 300_000)] + [("M", "P0", f"Q{k}", 50_000) for k in range(5)]
+    result = run([feature_row("M", at(hours=11), 300_000, out_7d=250_000)], make_txns(rows), flow_rows)
+    assert flagged(result, "channel_switch") == set()
+
+
+def test_cash_out_counts_even_after_a_big_payment():
+    txns, flow_rows = one_hop(300_000, 290_000, at(hours=10, minutes=20), out_channel="ATM")
+    txns.loc[0, "channel"] = "IMPS"
+    result = run([feature_row("M", at(hours=11), 300_000, out_7d=290_000)], txns, flow_rows)
+    assert flagged(result, "channel_switch") == {"M"}
+
+
+def test_imps_to_neft_is_not_a_switch():
+    # Both are plain bank transfers that work for any amount
+    txns, flow_rows = one_hop(20_000, 19_000, at(hours=10, minutes=20), out_channel="NEFT")
+    txns.loc[0, "channel"] = "IMPS"
+    result = run([feature_row("M", at(hours=11), 20_000, out_7d=19_000)], txns, flow_rows)
+    assert flagged(result, "channel_switch") == set()
+
+
 def test_channel_switch_not_on_same_channel():
     txns, flow_rows = one_hop(20_000, 19_000, at(hours=10, minutes=20))
     result = run([feature_row("M", at(hours=11), 20_000, out_7d=19_000)], txns, flow_rows)
@@ -250,6 +289,20 @@ def test_nothing_stays_not_when_money_is_held_for_days():
     txns, flow_rows = one_hop(20_000, 19_500, at(days=6, hours=10))
     result = run([feature_row("M", at(days=6, hours=11), 20_000, out_7d=19_500)], txns, flow_rows)
     assert flagged(result, "nothing_stays") == set()
+
+
+def test_nothing_stays_not_when_old_savings_pay_out():
+    # A company sends out more than it got this week, but from older funds: this week's money is still there
+    txns, flow_rows = one_hop(20_000, 19_500, at(hours=13))
+    result = run([feature_row("M", at(hours=14), 20_000, out_7d=34_000, passed_7d=0.2)], txns, flow_rows)
+    assert flagged(result, "nothing_stays") == set()
+
+
+def test_nothing_stays_reason_uses_traced_share():
+    txns, flow_rows = one_hop(20_000, 19_500, at(hours=13))
+    result = run([feature_row("M", at(hours=14), 20_000, out_7d=19_500, passed_7d=0.975)], txns, flow_rows)
+    reason = result.loc[result["signal"] == "nothing_stays", "reason"].iloc[0]
+    assert "98% of Rs 20,000 received was traced leaving again" in reason
 
 
 def test_nothing_stays_ignores_inflow_under_10000():

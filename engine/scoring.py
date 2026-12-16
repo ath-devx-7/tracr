@@ -1,7 +1,8 @@
 """Stage 6: account scores. At each midnight: the strongest signal per family over 7 days, then families + AI -> 0-100.
 
-High needs a score of 70+, 2+ families in the same 7 days, and no innocent explanation that fits. Scores mean
-review priority, not probability of guilt.
+High needs a score of 70+, 2+ families in the same 7 days and no innocent explanation that fits. In the first 14 days
+of data (the warm-up) one of the families must also be the group family. Scores mean review priority, not
+probability of guilt.
 """
 import numpy as np
 import pandas as pd
@@ -17,6 +18,9 @@ AI_EXTREME = 99.9
 HIGH_SCORE = 70
 MEDIUM_SCORE = 40
 HIGH_MIN_FAMILIES = 2
+# First 14 days of data: the innocent checks have no history yet, so High also needs group evidence (accounts linked
+# by a shared device, contacts, a tight group or a ring pattern), not just one account's own activity
+WARM_UP = pd.Timedelta(days=14)
 
 SCORE_COLUMNS = ["account_id", "midnight", *FAMILIES, "xgb", "iforest", "score", "families", "innocent", "level"]
 
@@ -59,6 +63,7 @@ def score_accounts(txns, signals, ai, checks):
     fit = checks[checks["known_contacts"].astype(bool) | checks["steady_history"].astype(bool)]
     fit_keys = set(zip(fit["account_id"], fit["midnight"]))
     scores["innocent"] = [key in fit_keys for key in zip(scores["account_id"], scores["midnight"])]
-    high = (scores["score"] >= HIGH_SCORE) & (scores["families"] >= HIGH_MIN_FAMILIES) & ~scores["innocent"]
+    warmed_up = (scores["midnight"] >= txns["timestamp"].min().normalize() + WARM_UP) | (scores["group"] > 0)
+    high = (scores["score"] >= HIGH_SCORE) & (scores["families"] >= HIGH_MIN_FAMILIES) & ~scores["innocent"] & warmed_up
     scores["level"] = np.select([high, scores["score"] >= MEDIUM_SCORE], ["High", "Medium"], "Low")
     return scores[SCORE_COLUMNS].sort_values(["midnight", "account_id"], ignore_index=True)
