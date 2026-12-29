@@ -19,8 +19,8 @@ function TopCases({ cases }: { cases: CaseRow[] }) {
           <th className="pb-2 pl-5 font-normal">Case</th>
           <th className="pb-2 text-right font-normal">Priority</th>
           <th className="hidden pb-2 pl-6 font-normal md:table-cell">Pattern consistent with</th>
-          <th className="pb-2 text-right font-normal">Money in evidence</th>
-          <th className="pb-2 pl-6 pr-5 font-normal">Decision</th>
+          <th className="pb-2 pr-5 text-right font-normal sm:pr-0">Money in evidence</th>
+          <th className="hidden pb-2 pl-6 pr-5 font-normal sm:table-cell">Decision</th>
         </tr>
       </thead>
       <tbody>
@@ -28,12 +28,13 @@ function TopCases({ cases }: { cases: CaseRow[] }) {
           <tr key={c.case_id} onClick={() => navigate(`/cases/${c.case_id}`)} className="cursor-pointer border-t border-rule hover:bg-[#f7f8fa]">
             <td className="h-12 pl-5">
               <Link to={`/cases/${c.case_id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{c.case_id}</Link>
-              <div className="text-xs text-muted">{highOf(c)}</div>
+              <div className="text-xs whitespace-nowrap text-muted">{highOf(c)}</div>
+              <div className="pb-2 text-xs sm:hidden"><DecisionPill decision={c.decision} /></div>
             </td>
             <td className="num text-right">{c.score.toFixed(1)}</td>
             <td className="hidden max-w-0 truncate pl-6 text-[#3d3d3d] md:table-cell">{c.patterns.map(patternName).join(", ")}</td>
-            <td className="text-right"><Money value={rupees(c.money)} /></td>
-            <td className="pl-6 pr-5"><DecisionPill decision={c.decision} /></td>
+            <td className="pr-5 text-right sm:pr-0"><Money value={rupees(c.money)} /></td>
+            <td className="hidden pl-6 pr-5 sm:table-cell"><DecisionPill decision={c.decision} /></td>
           </tr>
         ))}
       </tbody>
@@ -41,7 +42,7 @@ function TopCases({ cases }: { cases: CaseRow[] }) {
   );
 }
 
-/** "Which patterns drive the cases?" A sorted list with a thin bar under each name, the top one in ink. */
+/** "Which patterns drive the cases?" A sorted list with a thin bar under each name, the top one in the accent. */
 function PatternList({ patterns, total }: { patterns: { pattern: string; cases: number }[]; total: number }) {
   const most = patterns[0]?.cases ?? 1;
   return (
@@ -52,7 +53,9 @@ function PatternList({ patterns, total }: { patterns: { pattern: string; cases: 
             <span className="truncate">{patternName(p.pattern)}</span>
             <span className="num flex-none text-muted"><span className="text-ink">{p.cases}</span> of {total}</span>
           </div>
-          <div className="mt-1 h-[3px] rounded-full" style={{ width: `${(p.cases / most) * 100}%`, background: k === 0 ? "#0a0a0a" : "#c9ced4" }} />
+          <div className="mt-1.5 h-1.5 rounded-full bg-raised">
+            <div className="h-1.5 rounded-full" style={{ width: `${(p.cases / most) * 100}%`, background: k === 0 ? "#1d5fbf" : "#a9bfe0" }} />
+          </div>
         </li>
       ))}
     </ul>
@@ -100,11 +103,11 @@ export function Overview() {
           ]}
         />
 
-        <div className="grid items-start gap-3 lg:grid-cols-3">
+        <div className="grid gap-3 lg:grid-cols-3">
           <Panel
             className="lg:col-span-2"
             title="Top of the queue"
-            aside={<Link to="/cases" className="text-ink hover:underline">All {all.length} cases</Link>}
+            aside={<Link to="/cases" className="font-medium text-data hover:underline">All {all.length} cases</Link>}
             flush
           >
             <TopCases cases={all.slice(0, TOP_ROWS)} />
@@ -114,7 +117,7 @@ export function Overview() {
           </Panel>
         </div>
 
-        <div className="grid items-start gap-3 lg:grid-cols-3">
+        <div className="grid gap-3 lg:grid-cols-3">
           <Panel
             className="lg:col-span-2"
             title="Accounts at High, per day"
@@ -133,7 +136,7 @@ export function Overview() {
               No account can be High in the first 14 days without group evidence, because the innocent checks need history first.
             </p>
           </Panel>
-          <Panel title="Does it work?" aside={<Link to="/evaluation" className="text-ink hover:underline">Evaluation</Link>}>
+          <Panel title="Does it work?" aside={<Link to="/evaluation" className="font-medium text-data hover:underline">Evaluation</Link>}>
             {full ? (
               <dl className="grid gap-3 text-sm">
                 <div className="flex justify-between gap-3"><dt className="text-muted">Planted rings found</dt><dd className="num font-medium">{full["Rings found"]}</dd></div>

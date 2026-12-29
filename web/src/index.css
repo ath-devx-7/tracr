@@ -13,7 +13,9 @@
   --color-control: #cfd3d9; /* input and button borders */
   --color-ink: #0a0a0a;
   --color-muted: #5f646b;   /* secondary text, 5:1 on the ground */
-  --color-data: #1d5fbf;    /* the one data hue: traced money */
+  --color-data: #1d5fbf;    /* the one accent: traced money, active nav item, panel links */
+  --color-tint: #e8effa;    /* pale accent behind the active nav item */
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
   --color-high: #c4242a;
   --color-medium: #b45309;
   --color-outside: #a9afb7;
