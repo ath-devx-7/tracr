@@ -25,10 +25,10 @@ export function PageHeader(props: { title: ReactNode; sub?: ReactNode; crumb?: {
 /** A white card with a 16px title, an optional right-hand note or action, and its content. */
 export function Panel(props: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={`min-w-0 rounded-lg border border-line bg-surface ${props.className ?? ""}`}>
+    <section className={`min-w-0 rounded-xl border border-line bg-surface shadow-card ${props.className ?? ""}`}>
       {(props.title || props.aside) && (
-        <div className="flex items-baseline justify-between gap-3 px-5 pt-4">
-          <h2 className="text-base font-medium">{props.title}</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2 px-5 pt-4">
+          <h2 className="text-base font-semibold">{props.title}</h2>
           {props.aside && <div className="text-[13px] text-muted">{props.aside}</div>}
         </div>
       )}
@@ -69,11 +69,11 @@ export function PatternChip({ code }: { code: string }) {
 /** One container split into equal cells by 1px dividers: a label over each value. */
 export function KpiStrip({ items }: { items: { label: string; value: ReactNode; note?: ReactNode }[] }) {
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-flow-col md:auto-cols-fr md:grid-cols-none [&>:last-child:nth-child(odd)]:col-span-2 md:[&>:last-child:nth-child(odd)]:col-span-1">
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line shadow-card md:grid-flow-col md:auto-cols-fr md:grid-cols-none [&>:last-child:nth-child(odd)]:col-span-2 md:[&>:last-child:nth-child(odd)]:col-span-1">
       {items.map((item) => (
-        <div key={item.label} className="min-w-0 bg-surface px-5 py-4">
+        <div key={item.label} className="min-w-0 bg-surface px-4 py-4 md:px-5">
           <div className="text-[13px] text-muted">{item.label}</div>
-          <div className="num mt-1 truncate text-[21px] leading-8 tracking-[-0.01em] md:text-[26px]">{item.value}</div>
+          <div className="num mt-1 truncate text-[19px] leading-8 font-semibold tracking-[-0.01em] md:text-[26px]">{item.value}</div>
           {item.note && <div className="mt-0.5 truncate text-xs text-muted">{item.note}</div>}
         </div>
       ))}

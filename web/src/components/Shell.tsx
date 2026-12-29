@@ -46,7 +46,7 @@ function Nav({ toReview }: { toReview: number | null }) {
               to={item.to}
               end={item.to === "/"}
               className={({ isActive }) =>
-                `flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${isActive ? "bg-active text-ink font-medium" : "text-[#3d4148] hover:bg-[#e9ecef] hover:text-ink"}`
+                `flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${isActive ? "bg-tint text-data font-medium" : "text-[#3d4148] hover:bg-[#e9ecef] hover:text-ink"}`
               }
             >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -54,7 +54,7 @@ function Nav({ toReview }: { toReview: number | null }) {
               </svg>
               <span className="flex-1">{item.label}</span>
               {item.to === "/cases" && toReview !== null && toReview > 0 && (
-                <span className="num text-xs text-muted" title={`${toReview} cases not reviewed yet`}>{toReview} to review</span>
+                <span className="num rounded-full bg-surface px-2 text-xs text-muted ring-1 ring-line" title={`${toReview} cases not reviewed yet`}>{toReview} to review</span>
               )}
             </NavLink>
           </li>
@@ -95,7 +95,7 @@ export function Shell() {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen flex-col gap-7 overflow-y-auto border-r border-line px-3 py-5 lg:flex">
+      <aside className="sticky top-0 hidden h-screen flex-col gap-7 overflow-y-auto border-r border-line bg-surface px-3 py-5 lg:flex">
         <div className="flex items-center gap-2.5 px-2.5">
           <Mark />
           <span className="text-[17px] font-semibold tracking-[-0.01em]">tracr</span>
@@ -106,7 +106,7 @@ export function Shell() {
       </aside>
 
       {/* Phone and tablet top bar */}
-      <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-line bg-ground px-4 lg:hidden">
+      <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
         <div className="flex items-center gap-2">
           <Mark size={22} />
           <span className="font-semibold">tracr</span>
